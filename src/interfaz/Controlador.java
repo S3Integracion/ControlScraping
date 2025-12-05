@@ -1,21 +1,22 @@
 package interfaz;
 
-import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
+
+import control.AuthService;
 
 public class Controlador {
 
-	private JFrame frame;
+    private final AuthService authService;
 
-	public Controlador() {
-		initialize();
-		
-	}
+    public Controlador(AuthService authService) {
+        this.authService = authService;
+    }
 
-
-	public void initialize() {
-		frame = new JFrame();
-		frame.setBounds(100, 100, 450, 300);
-		frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-	}
-
+    public void start() {
+        SwingUtilities.invokeLater(() -> {
+            Login login = new Login(authService);
+            login.setLocationRelativeTo(null);
+            login.setVisible(true);
+        });
+    }
 }
