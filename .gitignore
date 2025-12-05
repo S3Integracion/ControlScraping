@@ -1,1 +1,23 @@
-/bin/
+# Build outputs
+bin/
+obj/
+
+# VS / VSCode
+.vs/
+.vscode/
+
+# User files
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Logs
+*.log
+
+# Publish artifacts
+publish/
+
+# Tools
+node_modules/
+.DS_Store

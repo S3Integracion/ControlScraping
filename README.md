@@ -1,46 +1,53 @@
-# ControlScraping
+# ControlScraping (.NET 8)
 
-Plataforma centralizada para orquestar y controlar de forma remota unas 30 computadoras (MINIPC) dedicadas a scraping web con la extension de Chrome Web Scraper. El objetivo es eliminar tareas manuales repetitivas (carga/ejecucion de sitemaps y descarga de CSV) y coordinar las ejecuciones desde un unico punto.
+Plataforma centralizada para orquestar y controlar de forma remota decenas de PC Windows (MINIPC) desde una estacion central. Permite lanzar procesos, scripts y flujos de scraping (con Web Scraper o Playwright) en paralelo, recolectar resultados (CSV) y ver el estado de cada nodo.
 
-## Caracteristicas principales
-- Control desde un solo programa instalado en todas las maquinas; comunicacion por IP sobre la red interna.
-- Acciones remotas reutilizables: agregar sitemaps, ejecutar sitemaps, abrir la consola de Web Scraper en una vista especifica y descargar CSV generados.
-- Seleccion granular de MINIPC mediante casillas y ejecucion simultanea o programada mediante temporizador.
-- Modulo de autenticacion con roles (usuario y administrador); credenciales administradas en `passwd.data`.
-- Interfaz de escritorio en Java Swing pensada para operadores no tecnicos.
-- Capacidad de envio/recepcion de archivos y directorios entre las MINIPC y la maquina central, solicitando los permisos del sistema segun sea necesario.
+## Objetivo
+Eliminar las tareas manuales repetitivas (abrir navegador, cargar/ejecutar sitemaps, descargar CSV) y dar un canal seguro para ejecutar acciones predefinidas en multiples equipos dentro de la misma red.
 
-## Arquitectura propuesta
-- **Aplicacion simetrica**: el mismo binario corre en cada MINIPC y en la estacion central; el rol depende de la configuracion (controlador vs. nodo).
-- **Modulos**: interfaz (pantallas de login y panel principal), gestion de usuarios y roles, registro/estado de MINIPC, motor de acciones remotas, programador de tareas y transporte de archivos.
-- **Entidades de accion**: cada operacion (cargar sitemap, ejecutar, abrir consola, descargar CSV) se modela como objeto reutilizable que puede ejecutarse on demand o segun temporizador.
-- **Integracion con el SO**: ejecucion de comandos locales para abrir Chrome, manipular archivos y solicitar permisos cuando se requiera.
+## Componentes
+- **ControlScraping.Agent** (Windows Service, .NET 8): servicio residente por nodo. Expone API HTTP/gRPC segura para recibir ordenes, ejecutar procesos/acciones y servir archivos generados.
+- **ControlScraping.Web** (ASP.NET Core): controlador central con UI web. Administra nodos, lanza acciones en paralelo, programa ejecuciones y consolida CSV.
+- **ControlScraping.Shared**: modelos y contratos comunes (requests, estados, nodos, acciones).
+
+## Flujo resumido
+1. El controlador mantiene la lista de nodos (IP, puerto, api key) y su estado (online/offline/busy, RTT).
+2. Un operador elige nodos y acciones (ej.: agregar sitemap, ejecutar sitemap, abrir consola, descargar CSV, ejecutar proceso arbitrario).
+3. El controlador envía ordenes concurrentes a los agentes (`/run`) y consulta progreso (`/status/{id}`).
+4. Los agentes ejecutan usando Playwright/Selenium o procesos nativos, guardan logs y exponen los CSV en `/download`.
+5. El controlador descarga los CSV a una carpeta central y muestra bitacora por nodo/accion.
+
+## Tecnologias clave
+- .NET 8 (Worker Service para el agente; ASP.NET Core para el controlador).
+- HTTP/gRPC con autenticacion por api key (opcional mTLS).
+- Playwright for .NET (o Selenium) para automatizacion de navegador.
+- Serilog para logs; Hangfire/Hosted Services para programacion de tareas (opcional).
 
 ## Requisitos previos
-- Windows 11 25H2 en todas las maquinas.
-- JDK 17 o superior. Eclipse IDE con WindowBuilder para desarrollo de la UI.
-- Google Chrome con la extension Web Scraper instalada y habilitada para descargas automaticas.
-- Conectividad IP entre la estacion central y cada MINIPC; reglas de firewall ajustadas para permitir la comunicacion del programa.
+- Windows 11 en todos los nodos y en la estacion central.
+- .NET 8 Runtime/SDK instalado.
+- Puerto TCP abierto en cada nodo (por defecto 9222) y regla de firewall para permitir trafico entrante desde la red interna.
+- Chrome/Edge instalado en nodos si se usan acciones de navegador.
 
-## Uso rapido
-1) Configurar credenciales en `passwd.data` (usuario:hash_sha256:rol). Se incluyen ejemplos: `admin/admin` (rol ADMIN) y `operador/1234` (rol USER).
-2) Registrar las IP en `nodes.data` con el formato `alias:ip:puerto`. Se incluyen nodos de ejemplo.
-3) En cada MINIPC, ejecutar en modo nodo: `java control.Main node` (abre servidor HTTP en el puerto configurado y espera ordenes).
-4) En la estacion central, ejecutar `java control.Main`, iniciar sesion y validar el estado de las MINIPC con el boton "Refrescar estado".
-5) Seleccionar las MINIPC mediante la tabla, elegir las acciones de scraping a ejecutar y lanzar "Ejecutar ahora" o programar con el temporizador.
-6) Revisar la bitacora para ver el resultado de cada accion por nodo.
+## Puesta en marcha rapida (objetivo)
+1. Desplegar el agente como servicio en cada nodo: `ControlScraping.Agent.exe` con `appsettings.json` (puerto, api key, ruta de descargas).
+2. Ejecutar `playwright install` en cada nodo si se usa Playwright.
+3. En el controlador, cargar nodos (alias, ip, puerto, api key) en configuracion.
+4. Iniciar el controlador web, validar `/ping` de nodos y lanzar la primera accion de prueba (`RunProcess: cmd /c echo hola`).
 
 ## Estructura del repositorio
-- `src/control`: punto de entrada y servicios (auth, nodos, health-check).
-- `src/interfaz`: pantallas en Swing (login y panel principal, incluye alta/baja de nodos).
-- `src/automatizacion`: utilidades para automatizar Web Scraper en Windows (Robot, comandos y scripts de ejemplo).
-- `src/entidad`: modelos de dominio (usuarios, nodos, sesiones).
-- `passwd.data`: usuarios y roles (hash SHA-256).
-- `nodes.data`: configuracion de MINIPC (alias, IP y puerto).
+- `ControlScraping.sln`
+- `ControlScraping.Agent/` – servicio Windows con API para acciones y descargas.
+- `ControlScraping.Web/` – controlador y UI web (administracion, orquestacion, bitacora).
+- `ControlScraping.Shared/` – modelos compartidos.
+- `README.md`, `Requirements.md`, `RoadMap.md` – documentacion del producto y plan.
 
-## Estado actual
-- Login funcional con bloqueo por intentos fallidos y roles basicos.
-- Panel principal con listado de MINIPC, seleccion masiva, refresco de estado y bitacora.
-- Motor de acciones remotas: la estacion central envía peticiones HTTP a cada nodo (`java control.Main node`). Cada accion editable esta definida como una clase en `src/automatizacion`:
-  - `AddSitemapAction`, `RunSitemapAction`, `OpenConsoleAction`, `DownloadCsvAction`.
-- El soporte de transferencia de archivos (CSV centralizado) se implementara en la siguiente iteracion (ver `RoadMap.md`).
+## Seguridad
+- Todas las llamadas del controlador al agente llevan `X-API-KEY`.
+- Opcional: mTLS interno para endurecer el canal.
+- Lista blanca de acciones/ejecutables permitidos en el agente; timeouts y captura de stdout/stderr.
+
+## Proximos pasos inmediatos
+- Implementar los contratos de accion base y el orquestador.
+- Crear endpoints minimos: `/ping`, `/run`, `/status/{id}`, `/download`.
+- Integrar Playwright en el agente para AddSitemap/RunSitemap/DownloadCsv.

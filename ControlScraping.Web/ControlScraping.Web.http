@@ -1,0 +1,6 @@
+@ControlScraping.Web_HostAddress = http://localhost:5172
+
+GET {{ControlScraping.Web_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
