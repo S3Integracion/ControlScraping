@@ -1,0 +1,62 @@
+@page
+@model ControlScraping.Web.Pages.ConfigModel
+@{
+    ViewData["Title"] = "Configuración";
+}
+
+<div class="card">
+    <h2>Nodos</h2>
+    <form method="post" asp-page-handler="Add">
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <div>
+                <label>Alias</label><br />
+                <input asp-for="Input.Alias" />
+            </div>
+            <div>
+                <label>IP</label><br />
+                <input asp-for="Input.Ip" />
+            </div>
+            <div>
+                <label>Puerto</label><br />
+                <input asp-for="Input.Port" type="number" min="1" max="65535" />
+            </div>
+            <div>
+                <label>API Key</label><br />
+                <input asp-for="Input.ApiKey" />
+            </div>
+        </div>
+        <div style="margin-top:10px;">
+            <button type="submit">Agregar/Actualizar</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Lista</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Alias</th>
+                <th>IP:Puerto</th>
+                <th>API Key</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var n in Model.Nodes)
+            {
+                <tr>
+                    <td>@n.Alias</td>
+                    <td>@n.Ip:@n.Port</td>
+                    <td class="muted">@n.ApiKey</td>
+                    <td>
+                        <form method="post" asp-page-handler="Delete">
+                            <input type="hidden" name="alias" value="@n.Alias" />
+                            <button type="submit" class="secondary">Eliminar</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

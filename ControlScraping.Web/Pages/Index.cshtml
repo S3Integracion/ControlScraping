@@ -1,0 +1,151 @@
+@page
+@model ControlScraping.Web.Pages.IndexModel
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<div class="card">
+    <h2>Acciones remotas</h2>
+    <form method="post" asp-page-handler="Run">
+        <div style="margin-bottom:10px;">
+            <label>Acción:</label>
+            <select asp-for="ActionCode">
+                <option value="@ActionCodes.RunProcess">RunProcess (ejecutable)</option>
+                <option value="@ActionCodes.AddSitemap">AddSitemap</option>
+                <option value="@ActionCodes.RunSitemap">RunSitemap</option>
+                <option value="@ActionCodes.OpenConsole">OpenConsole</option>
+                <option value="@ActionCodes.DownloadCsv">DownloadCsv</option>
+            </select>
+        </div>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <div>
+                <label>Archivo</label><br />
+                <input asp-for="ExecutablePath" style="min-width:260px;" />
+            </div>
+            <div>
+                <label>Argumentos</label><br />
+                <input asp-for="Arguments" style="min-width:260px;" />
+            </div>
+            <div>
+                <label>URL</label><br />
+                <input asp-for="TargetUrl" style="min-width:260px;" />
+            </div>
+            <div>
+                <label>Nombre Sitemap</label><br />
+                <input asp-for="SitemapName" style="min-width:180px;" />
+            </div>
+        </div>
+        <div style="margin-top:10px; display:flex; gap:12px; flex-wrap:wrap;">
+            <div>
+                <label>Timeout (s)</label><br />
+                <input asp-for="TimeoutSeconds" type="number" min="1" max="3600" />
+            </div>
+            <div>
+                <label>Programar en (s, 0 = ahora)</label><br />
+                <input asp-for="DelaySeconds" type="number" min="0" max="86400" />
+            </div>
+            <div>
+                <label>Reintentos</label><br />
+                <input asp-for="RetryCount" type="number" min="0" max="10" />
+            </div>
+            <div>
+                <label>Delay reintento (s)</label><br />
+                <input asp-for="RetryDelaySeconds" type="number" min="1" max="3600" />
+            </div>
+        </div>
+        <div style="margin-top:12px;">
+            <button type="submit">Ejecutar / Programar</button>
+        </div>
+        <p class="muted">Para acciones distintas de RunProcess, el agente debe tener implementadas las acciones de navegador.</p>
+
+        <h3>Nodos</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Usar</th>
+                    <th>Alias</th>
+                    <th>IP:Puerto</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var node in Model.Nodes)
+                {
+                    <tr>
+                        <td><input type="checkbox" name="SelectedNodes" value="@node.Alias" /></td>
+                        <td>@node.Alias</td>
+                        <td>@node.Ip:@node.Port</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </form>
+    <form method="post" asp-page-handler="PingAll" style="margin-top:10px;">
+        <button type="submit" class="secondary">Ping a todos</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Resultados de ping</h2>
+    @if (Model.PingResults != null && Model.PingResults.Count > 0)
+    {
+        <table>
+            <thead>
+                <tr>
+                    <th>Alias</th>
+                    <th>Estado</th>
+                    <th>RTT</th>
+                    <th>Mensaje</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model.PingResults)
+                {
+                    <tr>
+                        <td>@r.Alias</td>
+                        <td>@(r.Online ? "ONLINE" : "OFFLINE")</td>
+                        <td>@(r.RttMs >= 0 ? $"{r.RttMs} ms" : "-")</td>
+                        <td>@r.Message</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p class="muted">Aún no has hecho ping.</p>
+    }
+</div>
+
+<div class="card">
+    <h2>Programadas</h2>
+    @if (Model.Scheduled != null && Model.Scheduled.Count > 0)
+    {
+        <ul>
+            @foreach (var s in Model.Scheduled)
+            {
+                <li>
+                    @s.Request.ActionCode en @string.Join(",", s.Aliases) a las @s.RunAtUtc.LocalDateTime
+                    (reintentos restantes: @s.RetriesRemaining, delay: @s.RetryDelaySeconds s)
+                    <form method="post" asp-page-handler="CancelSchedule" style="display:inline;">
+                        <input type="hidden" name="id" value="@s.Id" />
+                        <button type="submit" class="secondary">Cancelar</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <p class="muted">No hay ejecuciones programadas.</p>
+    }
+</div>
+
+<div class="card">
+    <h2>Bitácora</h2>
+    <div class="log">
+        @foreach (var line in Model.Logs)
+        {
+            @line<br />
+        }
+    </div>
+</div>

@@ -6,8 +6,8 @@ Plataforma centralizada para orquestar y controlar de forma remota decenas de PC
 Eliminar las tareas manuales repetitivas (abrir navegador, cargar/ejecutar sitemaps, descargar CSV) y dar un canal seguro para ejecutar acciones predefinidas en multiples equipos dentro de la misma red.
 
 ## Componentes
-- **ControlScraping.Agent** (Windows Service, .NET 8): servicio residente por nodo. Expone API HTTP/gRPC segura para recibir ordenes, ejecutar procesos/acciones y servir archivos generados.
-- **ControlScraping.Web** (ASP.NET Core): controlador central con UI web. Administra nodos, lanza acciones en paralelo, programa ejecuciones y consolida CSV.
+- **ControlScraping.Agent** (Windows Service, .NET 8): servicio residente por nodo. Expone API HTTP segura para recibir ordenes, ejecutar procesos/acciones y servir archivos generados.
+- **ControlScraping.Web** (ASP.NET Core): controlador central con UI web. Administra nodos, lanza acciones en paralelo, programa ejecuciones y consolida CSV. La UI permite editar nodos y configuración sin tocar JSON.
 - **ControlScraping.Shared**: modelos y contratos comunes (requests, estados, nodos, acciones).
 
 ## Flujo resumido
@@ -18,22 +18,20 @@ Eliminar las tareas manuales repetitivas (abrir navegador, cargar/ejecutar sitem
 5. El controlador descarga los CSV a una carpeta central y muestra bitacora por nodo/accion.
 
 ## Tecnologias clave
-- .NET 8 (Worker Service para el agente; ASP.NET Core para el controlador).
-- HTTP/gRPC con autenticacion por api key (opcional mTLS).
-- Playwright for .NET (o Selenium) para automatizacion de navegador.
-- Serilog para logs; Hangfire/Hosted Services para programacion de tareas (opcional).
+- .NET 8 (Worker Service para el agente; ASP.NET Core con Razor Pages para el controlador).
+- HTTP con autenticacion por api key (opcional mTLS).
+- Ejecucion de procesos y scripts nativos en Windows (sin Playwright/Selenium en este alcance).
 
 ## Requisitos previos
 - Windows 11 en todos los nodos y en la estacion central.
 - .NET 8 Runtime/SDK instalado.
 - Puerto TCP abierto en cada nodo (por defecto 9222) y regla de firewall para permitir trafico entrante desde la red interna.
-- Chrome/Edge instalado en nodos si se usan acciones de navegador.
 
 ## Puesta en marcha rapida (objetivo)
 1. Desplegar el agente como servicio en cada nodo: `ControlScraping.Agent.exe` con `appsettings.json` (puerto, api key, ruta de descargas).
-2. Ejecutar `playwright install` en cada nodo si se usa Playwright.
-3. En el controlador, cargar nodos (alias, ip, puerto, api key) en configuracion.
-4. Iniciar el controlador web, validar `/ping` de nodos y lanzar la primera accion de prueba (`RunProcess: cmd /c echo hola`).
+2. En el controlador, cargar nodos (alias, ip, puerto, api key) desde la UI de Configuración o editando `data/controller-nodes.json`.
+3. Iniciar el controlador web, validar ping de nodos y lanzar la primera accion de prueba (`RunProcess: cmd /c echo hola`).
+4. Las programaciones se guardan en `data/scheduled-actions.json` y sobreviven reinicios.
 
 ## Estructura del repositorio
 - `ControlScraping.sln`

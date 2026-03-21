@@ -1,132 +1,63 @@
-using System.Diagnostics;
-using System.Net.Http.Json;
 using ControlScraping.Shared;
-using Microsoft.Extensions.Options;
+using ControlScraping.Web.Services;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.Configure<ControllerOptions>(builder.Configuration.GetSection("Controller"));
+builder.Services.AddRazorPages();
+builder.Services.AddSingleton<NodeConfigStore>();
 builder.Services.AddSingleton<NodeRegistry>();
+builder.Services.AddSingleton<NodeClient>();
+builder.Services.AddSingleton<LogBuffer>();
+builder.Services.AddSingleton<ScheduleStore>();
+builder.Services.AddHostedService<ScheduledActionService>();
 builder.Services.AddHttpClient();
 builder.Services.AddEndpointsApiExplorer();
 
 var app = builder.Build();
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseRouting();
 
-app.MapGet("/nodes", (NodeRegistry registry) => Results.Ok(registry.Nodes));
+app.MapRazorPages();
 
-app.MapGet("/nodes/{alias}/ping", async (string alias, NodeRegistry registry, IHttpClientFactory httpClientFactory) =>
+// API endpoints for programmatic access
+app.MapGet("/api/nodes", (NodeRegistry registry) => registry.Nodes);
+
+app.MapGet("/api/nodes/{alias}/ping", async (string alias, NodeRegistry registry, NodeClient client) =>
 {
     if (!registry.TryGet(alias, out var node))
     {
         return Results.NotFound();
     }
-
-    var client = httpClientFactory.CreateClient();
-    client.Timeout = TimeSpan.FromSeconds(3);
-    client.DefaultRequestHeaders.Add("X-API-KEY", node.ApiKey);
-
-    var sw = Stopwatch.StartNew();
-    try
-    {
-        var response = await client.GetAsync($"http://{node.Ip}:{node.Port}/ping");
-        sw.Stop();
-        string body = await response.Content.ReadAsStringAsync();
-        bool ok = response.IsSuccessStatusCode;
-        long rtt = ok ? sw.ElapsedMilliseconds : -1;
-        return Results.Ok(new NodePingResult(node.Alias, ok, rtt, ok ? body : response.StatusCode.ToString()));
-    }
-    catch (Exception ex)
-    {
-        sw.Stop();
-        return Results.Ok(new NodePingResult(node.Alias, false, -1, ex.Message));
-    }
+    var result = await client.PingAsync(node);
+    return Results.Ok(result);
 });
 
-app.MapPost("/nodes/{alias}/run", async (string alias, ActionRequest request, NodeRegistry registry, IHttpClientFactory httpClientFactory) =>
+app.MapPost("/api/nodes/{alias}/run", async (string alias, ActionRequest request, NodeRegistry registry, NodeClient client) =>
 {
     if (!registry.TryGet(alias, out var node))
     {
         return Results.NotFound();
     }
-
-    var client = httpClientFactory.CreateClient();
-    client.DefaultRequestHeaders.Add("X-API-KEY", node.ApiKey);
-    try
-    {
-        var response = await client.PostAsJsonAsync($"http://{node.Ip}:{node.Port}/run", request);
-        if (!response.IsSuccessStatusCode)
-        {
-            string errorBody = await response.Content.ReadAsStringAsync();
-            return Results.Text(errorBody, statusCode: (int)response.StatusCode);
-        }
-        var actionResponse = await response.Content.ReadFromJsonAsync<ActionResponse>();
-        return Results.Ok(actionResponse);
-    }
-    catch (Exception ex)
-    {
-        return Results.BadRequest(ex.Message);
-    }
+    var (ok, msg, resp) = await client.RunAsync(node, request);
+    return ok ? Results.Ok(resp) : Results.BadRequest(msg);
 });
 
-app.MapGet("/nodes/{alias}/status/{id}", async (string alias, string id, NodeRegistry registry, IHttpClientFactory httpClientFactory) =>
+app.MapGet("/api/nodes/{alias}/status/{id}", async (string alias, string id, NodeRegistry registry, NodeClient client) =>
 {
     if (!registry.TryGet(alias, out var node))
     {
         return Results.NotFound();
     }
+    var (ok, msg, status) = await client.StatusAsync(node, id);
+    return ok ? Results.Ok(status) : Results.BadRequest(msg);
+});
 
-    var client = httpClientFactory.CreateClient();
-    client.DefaultRequestHeaders.Add("X-API-KEY", node.ApiKey);
-    try
-    {
-        var response = await client.GetAsync($"http://{node.Ip}:{node.Port}/status/{id}");
-        if (!response.IsSuccessStatusCode)
-        {
-            string errorBody = await response.Content.ReadAsStringAsync();
-            return Results.Text(errorBody, statusCode: (int)response.StatusCode);
-        }
-        var status = await response.Content.ReadFromJsonAsync<ActionStatus>();
-        return Results.Ok(status);
-    }
-    catch (Exception ex)
-    {
-        return Results.BadRequest(ex.Message);
-    }
+app.MapDelete("/api/schedule/{id}", ([FromRoute] string id, [FromServices] ScheduledActionService scheduler) =>
+{
+    return scheduler.Cancel(id) ? Results.Ok() : Results.NotFound();
 });
 
 app.Run();
-
-internal sealed class ControllerOptions
-{
-    public List<NodeConfig> Nodes { get; set; } = new();
-}
-
-internal sealed class NodeConfig
-{
-    public string Alias { get; set; } = string.Empty;
-    public string Ip { get; set; } = "127.0.0.1";
-    public int Port { get; set; } = 9222;
-    public string ApiKey { get; set; } = "changeme";
-
-    public NodeInfo ToNodeInfo() => new(Alias, Ip, Port, ApiKey);
-}
-
-internal sealed class NodeRegistry
-{
-    private readonly List<NodeInfo> _nodes;
-
-    public IReadOnlyCollection<NodeInfo> Nodes => _nodes;
-
-    public NodeRegistry(IOptions<ControllerOptions> options)
-    {
-        _nodes = options.Value.Nodes.Select(n => n.ToNodeInfo()).ToList();
-    }
-
-    public bool TryGet(string alias, out NodeInfo node)
-    {
-        node = _nodes.FirstOrDefault(n => n.Alias.Equals(alias, StringComparison.OrdinalIgnoreCase))!;
-        return node != null;
-    }
-}

@@ -16,7 +16,7 @@ Aplicacion para orquestar tareas remotas (procesos y scraping) en ~30 PC Windows
   - Registro de alias, IP, puerto, api key y estado (online/offline/busy, RTT).
   - Ping periodico y reintentos configurables.
 - **Acciones remotas**
-  - Acciones base: `RunProcess` (ejecutable + args), `AddSitemap`, `RunSitemap`, `OpenConsole`, `DownloadCsv`.
+  - Acciones base: `RunProcess` (ejecutable + args) y variantes declaradas (`AddSitemap`, `RunSitemap`, `OpenConsole`, `DownloadCsv`) que invocan programas/scripts nativos en el nodo.
   - Ejecucion paralela sobre nodos seleccionados, con limite de concurrencia.
   - Estados por accion: pending, running, success, fail, timeout; captura de stdout/stderr.
 - **Programacion**
@@ -44,7 +44,7 @@ Aplicacion para orquestar tareas remotas (procesos y scraping) en ~30 PC Windows
 - **Mantenibilidad**: modular (Shared, Agent, Web), configuracion via appsettings/env vars, logs y documentacion actualizados.
 
 ## Supuestos y dependencias
-- Los nodos tienen Chrome/Edge instalado y permisos para ejecutar Playwright/Selenium si se usan acciones de navegador.
+- Los nodos pueden ejecutar procesos/scripts sin necesidad de Playwright/Selenium (no requerido en este alcance).
 - Conectividad IP estable; firewall permite el puerto configurado del agente.
 - Las rutas de descarga en nodos y en el controlador son accesibles para el usuario del servicio.
 
